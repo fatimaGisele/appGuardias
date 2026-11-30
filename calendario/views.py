@@ -6,10 +6,16 @@ from rest_framework.response import Response
 from rest_framework import status, viewsets
 from .services import get_flow
 from django.conf import settings
+import logging
+from django.core import signing
 from guardiasServer.permissions import EsJefe
 from .models import Calendario
 from .serializers import CalendarioSerializer, CalendarioCreateSerializer
 
+logger = logging.getLogger(__name__)
+
+STATE_SALT = 'google-oauth-state'
+STATE_MAX_EDAD = 600
 
 class CalendarioView(viewsets.ModelViewSet):
     queryset = Calendario.objects.all()
@@ -35,18 +41,17 @@ class CalendarioView(viewsets.ModelViewSet):
     @action(detail=True, methods=['get'], url_path='conectar')
     def conectar_google(self, request, pk = None):
         calendario = self.get_object()
-        plataforma = request.GET.get('plataforma', 'web')
-        redirect_uri = (
-                settings.GOOGLE_REDIRECT_URI_MOBILE
-                if plataforma == 'mobile'
-                else settings.GOOGLE_REDIRECT_URI_WEB
-            )
-        flow = get_flow(redirect_uri = redirect_uri)
-        auth_url , state = flow.authorization_url(
+        flow = get_flow()
+        state = signing.dumps(
+            {'c': calendario.idcalendario, 'u': request.user.idusuario},
+            salt= STATE_SALT
+        )
+        auth_url, _ = flow.authorization_url(
             access_type = 'offline',
             include_granted_scopes = 'true',
-            state = f"{calendario.idcalendario}:{request.user.idusuario}"
-        )
+            promp = 'consent',
+            state = state
+        ) 
         return Response({'auth_url': auth_url})
 
     @action(detail=True, methods=['post'], url_path='desconectar')
@@ -82,23 +87,33 @@ def google_oauth_callback(request):
         return Response({'error': 'Parámetros inválidos'}, status=status.HTTP_400_BAD_REQUEST)
 
     try:
-        calendario_id, usuario_id = state.split(':')
-        calendario = Calendario.objects.get(idcalendario=calendario_id)
-    except (ValueError, Calendario.DoesNotExist):
-        return Response({'error': 'Calendario no encontrado'},status=status.HTTP_404_NOT_FOUND)
+        datos = signing.loads(state, salt= STATE_SALT, max_age= STATE_MAX_EDAD)
+        calendario = Calendario.objects.get(idcalendario=datos['c'])
+    except (signing.BadSignature, KeyError, Calendario.DoesNotExist):
+        return Response({'error': 'Solicitud invalida o vencida. Inicia la conexion de nuevo.'},status=status.HTTP_400_BAD_REQUEST)
 
     flow = get_flow()
-    flow.fetch_token(code=code)
+    
+    try:
+        flow.fetch_token(code=code)
+    except Exception as e:
+        logger.error(f"Google rechazo el codigo de autorizacion: {e}")
+        return Response({'error': 'Google rechazo el codigo de autorizacion. Inicia la conexion de nuevo.'},
+                        status=status.HTTP_400_BAD_REQUEST)
     creds = flow.credentials
 
+    if not creds.refresh_token:
+            return Response({'error': 'Google no entrego el refresh_token. Quita el acceso de esta app en '
+                                    'https://myaccount.google.com/permissions y vuelve a conectar.'},
+                            status=status.HTTP_400_BAD_REQUEST)
     # Guardamos el token en configuracion_api 
-    calendario = Calendario.objects.get(idcalendario=calendario_id)
     calendario.tipo_calendario = 'google'
     calendario.config_api = json.dumps({
         'token': creds.token,
         'refresh_token': creds.refresh_token,
         'client_id': creds.client_id,
         'client_secret': creds.client_secret,
+        'expiry': creds.expiry.isoformat() if creds.expiry else None,
     })
     calendario.activo = True
     calendario.save()

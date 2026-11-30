@@ -13,11 +13,12 @@ logging = logging.getLogger(__name__)
 TZ = 'America/Argentina/Buenos_Aires'
 
 
-def get_flow():
+def get_flow(redirect_uri = None):
     return Flow.from_client_secrets_file(
         settings.GOOGLE_CREDENTIALS_FILE,
         scopes=  settings.GOOGLE_SCOPES,
-        redirect_uri = settings.GOOGLE_REDIRECT_URI
+        redirect_uri = redirect_uri or settings.GOOGLE_REDIRECT_URI,
+        autogenerate_code_verifier=False,
     )
 
 def get_credentials(calendario):

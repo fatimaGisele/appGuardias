@@ -10,7 +10,6 @@ class CalendarioSerializer(serializers.ModelSerializer):
             'descripcion',
             'tipo_calendario',
             'activo',
-            'config_api',
             'conectado',
             'fecha_creacion'
             ]
