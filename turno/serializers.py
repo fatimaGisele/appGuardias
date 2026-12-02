@@ -6,6 +6,33 @@ from usuario.serializers import UserSerializer
 from calendario.services import guardar_evento_turno
 from turno.scheduler import programar_notificaciones_turno
 from vacacion.models import Vacacion
+from datetime import timedelta
+from django.utils import timezone
+
+TOLERANCIA_INICIO = timedelta(minutes=5)
+
+def validar_horario(inicio, fin, usuario, excluir_pk=None, turno_nuevo=False):
+    if fin <= inicio:
+        raise serializers.ValidationError(
+            {'fecha_inicio': 'La fecha de inicio ya paso'}
+        )
+    if usuario:
+        solapados = Turno.objects.filter(
+            usuario_asignado = usuario,
+            estado__in = ['programado', 'activo'],
+            fecha_inicio__lt = fin,
+            fecha_fin__gt = inicio,
+        )
+        if excluir_pk:
+            solapados = solapados.exclude(pk = excluir_pk)
+        otro = solapados.first()
+        if otro:
+            raise serializers.ValidationError(
+                {
+                    'usuario_asignado': f'{usuario.nombre} {usuario.apellido} ya tiene el turno '
+                    f'"{otro.nombre}" en ese horario.'
+                }
+            )
     
 class TurnoSerializer(serializers.ModelSerializer):
     # Mostra los datos del usuario asignado

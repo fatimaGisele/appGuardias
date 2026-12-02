@@ -13,6 +13,7 @@ from guardiasServer.notificaciones.services import enviar_msj_usuario, enviar_em
 from usuario_grupo.models import Usuario_grupo
 from relevo.models import Relevo
 from guardiasServer.permissions import SoloJefeEscribe, es_jefe
+from guardiasServer.fechas import formato_fecha
 
 
 # Create your views here.
@@ -60,6 +61,10 @@ def _obtener_relevo_pendiente(request, relevo_id):
     if relevo.turno_origen.estado != 'perdido':
         return None, Response({'error': 'El turno ya no necesita relevo'},
                               status=status.HTTP_400_BAD_REQUEST)
+    
+    if relevo.turno_origen.fecha_fin <= timezone.now():
+        return None, Response({'error': 'El turno ya termino'},
+                              status= status.HTTP_400_BAD_REQUEST)
     return relevo, None
 
 @api_view(['POST'])
@@ -84,13 +89,13 @@ def aceptar_relevo(request, relevo_id):
         f'*Relevo aceptado*\n'
         f'El guardia {request.user.nombre} {request.user.apellido} '
         f'aceptó cubrir el turno *{turno.nombre}*.\n'
-        f'Fecha: {turno.fecha_inicio.strftime("%d/%m/%Y %H:%M")}'
+        f'Fecha: {formato_fecha(turno.fecha_inicio)}'
         )
         mensaje_email = (
         f'Relevo aceptado: {turno.nombre}\n\n'
         f'El guardia {request.user.nombre} {request.user.apellido} '
         f'aceptó cubrir el turno {turno.nombre}.\n'
-        f'Fecha: {turno.fecha_inicio.strftime("%d/%m/%Y %H:%M")}'
+        f'Fecha: {formato_fecha(turno.fecha_inicio)}'
         )
         notificar_jefes_relevo(turno, mensaje, mensaje_email, 'relevo aceptado')
         return Response({'mensaje': 'Turno aceptado'}, status=status.HTTP_200_OK)
@@ -115,7 +120,7 @@ def rechazar_relevo(request, relevo_id):
             f'*Relevo rechazado*\n'
             f'El guardia {request.user.nombre} {request.user.apellido} '
             f'rechazó cubrir el turno *{turno.nombre}*.\n'
-            f'Fecha: {turno.fecha_inicio.strftime("%d/%m/%Y %H:%M")}\n'
+            f'Fecha: {formato_fecha(turno.fecha_inicio)}\n'
             f'Motivo: {motivo}'
         )
         mensaje_email = (
@@ -135,6 +140,7 @@ def relevos_pendientes(request):
         usuario_destino = request.user,
         estado = 'solicitado',
         turno_origen__estado='perdido',
+        turno_origen__fecha_fin__gt=timezone.now(),
     ).select_related('turno_origen').order_by('turno_origen__fecha_inicio')
     data = []
     for r in relevos:
