@@ -6,17 +6,19 @@ from rest_framework.decorators import api_view, permission_classes, action
 from rest_framework import status, viewsets
 from .serializers import TurnoSerializer, TurnoCreateSerializer, TurnoListSerializer
 from .models import Turno
-from incidencia.models import Incidencia
+from .scheduler import programar_notificaciones_turno, cancelar_notificaciones_turno
 from .services import notificar_turno_perdido
 from guardiasServer.permissions import EsJefe
 from calendario.services import sincronizar_evento_turno, cancelar_evento_google
+from datetime import timedelta
 # Create your views here.
+VENTANA_CHECKIN_ANTES = timedelta(minutes=30)
 class TurnoView(viewsets.ModelViewSet):
     queryset = Turno.objects.all()
     serializer_class = TurnoSerializer
 
     def get_permissions(self): #solo los jefecitos pueden crear el turno y asignar 
-        if self.action in ('create', 'update', 'partial_update', 'destroy'):
+        if self.action in ('create', 'update', 'partial_update', 'destroy', 'marcar_perdido'):
             return [EsJefe()] 
         return [IsAuthenticated()]
     
@@ -27,11 +29,14 @@ class TurnoView(viewsets.ModelViewSet):
             return TurnoCreateSerializer
         return TurnoSerializer
 
-    def _update(self, serializer): #mantiene el evento de google 
+    def perform_update(self, serializer): #mantiene el evento de google 
         turno = serializer.save()
         sincronizar_evento_turno(turno)
+        cancelar_notificaciones_turno(turno.idturno)
+        programar_notificaciones_turno(turno)
 
-    def destroy_evento_google(self, instance): #cancela el evento de google
+    def perform_destroy(self, instance): #cancela el evento de google
+        cancelar_evento_google(instance.idturno)
         cancelar_evento_google(instance)
         instance.delete()
     
@@ -63,7 +68,7 @@ class TurnoView(viewsets.ModelViewSet):
    #list turnos activos del dia
     @action(detail=False, methods=['get'], url_path='activos_hoy')
     def activos_hoy(self, request):
-        hoy = timezone.now().date()
+        hoy = timezone.localdate()
         turnos = self.queryset.filter(
             fecha_inicio__date=hoy,
             estado='activo'
@@ -86,16 +91,7 @@ class TurnoView(viewsets.ModelViewSet):
         turno.estado = 'perdido'
         turno.save() 
 
-        incidencia = Incidencia.objects.create(
-            turno=turno,
-            titulo=f'Turno perdido: {turno.nombre}',
-            descripcion='El turno no fue tomado por el usuario asignado',
-            gravedad='alta',
-            estado='abierta',
-            fecha_ocurrencia = timezone.now()
-        )
-
-        notificar_turno_perdido(turno)
+        incidencia = notificar_turno_perdido(turno)
             
         return Response({
             'mensaje': 'Turno marcado como perdido',
@@ -123,6 +119,11 @@ def checkin(request, turno_id):
     except Turno.DoesNotExist:
         return Response({'error': 'Turno no encontrado o ya procesado'}, status=status.HTTP_404_NOT_FOUND)
 
+    if timezone.now() < turno.fecha_inicio - VENTANA_CHECKIN_ANTES:
+        minutos = int(VENTANA_CHECKIN_ANTES.total_seconds() // 60)
+        return Response({'error': f'El check-in se habilita {minutos} minutos antes del inicio del turno'}, 
+                        status=status.HTTP_400_BAD_REQUEST)
+    
     turno.estado = 'activo'
     turno.save()
 
