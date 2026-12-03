@@ -14,6 +14,10 @@ TOLERANCIA_INICIO = timedelta(minutes=5)
 def validar_horario(inicio, fin, usuario, excluir_pk=None, turno_nuevo=False):
     if fin <= inicio:
         raise serializers.ValidationError(
+            {'fecha_fin': 'La fecha de fin debe ser posterior a la de inicio.'}
+            )
+    if turno_nuevo and inicio < timezone.now() - TOLERANCIA_INICIO:
+        raise serializers.ValidationError(    
             {'fecha_inicio': 'La fecha de inicio ya paso'}
         )
     if usuario:
@@ -43,6 +47,16 @@ class TurnoSerializer(serializers.ModelSerializer):
         fields = '__all__'
         read_only_fields = ['google_event_id']
 
+    def validate(self, attrs):
+        if self.instance is not None and ('fecha_inicio' in attrs or 'fecha_fin' in attrs):
+            validar_horario(
+                attrs.get('fecha_inicio', self.instance.fecha_inicio),
+                attrs.get('fecha_fin', self.instance.fecha_fin),
+                self.instance.usuario_asignado,
+                excluir_pk=self.instance.pk,
+            )
+            return attrs
+
 class TurnoCreateSerializer(serializers.ModelSerializer):
     usuario_relevo_id = serializers.PrimaryKeyRelatedField(
         queryset=Usuario.objects.filter(
@@ -64,7 +78,11 @@ class TurnoCreateSerializer(serializers.ModelSerializer):
             'usuario_asignado',   
             'usuario_relevo_id',
             'forzar'
-            ]   
+            ]
+        extra_kwargs = {
+            'fecha_fin': {'required': True},
+            'usuario_asignado': {'required':True, 'allow_null': False},
+        }   
          
     def validate(self, data):
         forzar = data.pop('forzar', False)
@@ -77,6 +95,7 @@ class TurnoCreateSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
             'El usuario asignado debe tener el rol de guardia o relevo'
         )
+        validar_horario(data['fecha_inicio'], data['fecha_fin'], data['usuario_asignado'], turno_nuevo=True)
         if not forzar:
             inicio = data['fecha_inicio'].date()
             fin = data['fecha_fin'].date()
@@ -129,7 +148,7 @@ class TurnoCreateSerializer(serializers.ModelSerializer):
 
 class TurnoListSerializer(serializers.ModelSerializer):
     usuario_nombre = serializers.CharField(source='usuario_asignado.nombre', read_only=True)
-    usuario_email = serializers.CharField(source='usuario_asiganado.email', read_only=True)
+    usuario_email = serializers.CharField(source='usuario_asignado.email', read_only=True)
     
     class Meta:
         model = Turno
