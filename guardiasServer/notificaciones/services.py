@@ -1,5 +1,4 @@
 from twilio.rest import Client
-from django.conf import settings
 from historial_notificacion.models import Historial_notificacion
 import logging
 from django.core.mail import send_mail
@@ -7,49 +6,49 @@ from django.conf import settings
 
 logger = logging.getLogger(__name__)
 
-def enviar_whatsapp(usuario, msg, escalamiento):
-    cliente = Client(settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN)
-    estado  = 'enviado'
-    error_msg = None
+TIPO_PUSH = 'push'
+TIPO_WHATSAPP = 'whatsapp'
+TIPO_EMAIL = 'email'
 
-    try:
-        cliente.messages.create(
-            from_=settings.TWILIO_WHATSAPP_FROM,
-            to= f"whatsapp:+{usuario.telefono}",
-            body=msg
-        )
-    except Exception as e:
-        estado = "fallido"
-        error_msg = str(e)
-        logger.error(f"error enviando msg de whatapp al usuario {usuario.email}")
-
-    
+def _registrar(usuario, tipo, contenido, estado, error=None, escalamiento=None, relevo=None):
+      
     Historial_notificacion.objects.create(
         usuario = usuario,
         escalamiento = escalamiento,
-        tipo_notificacion = 'whatsapp sms',
-        contenido = msg,
+        relevo = relevo,
+        tipo_notificacion = tipo,
         estado = estado,
-        mensaje_error = error_msg
+        contenido = contenido,
+        mensaje_error = error,
     )
 
     return estado == 'enviado'
 
 
-def enviar_msj_usuario(usuario, mensaje):
-    cliente = Client(settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN)
+def enviar_whatsapp(usuario, mensaje, escalamiento=None, relevo=None):
+    #se envia whatsapp via twilio
     try:
+        cliente = Client(settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN)
         cliente.messages.create(
             from_=settings.TWILIO_WHATSAPP_FROM,
             to= f"whatsapp:+{usuario.telefono}",
             body=mensaje
         )
-        return True
     except Exception as e:
-        logger.error(f"el mensaje fallo {e}")
-        return False 
+        logger.error(f"el mensaje fallo al ser enviando al whatsapp del usuario {usuario.email}: {e}")
+        return _registrar(usuario, TIPO_WHATSAPP, mensaje, 'fallido', str(e), escalamiento, relevo)
+    return _registrar(usuario, TIPO_WHATSAPP, mensaje, 'enviado', None, escalamiento, relevo) 
 
-def enviar_email(usuario, asunto, mensaje):
+
+def enviar_msj_usuario(usuario, mensaje, escalamiento=None, relevo=None):
+    return enviar_whatsapp(usuario, mensaje, escalamiento, relevo)
+
+
+def enviar_email(usuario, asunto ,mensaje, escalamiento=None, relevo=None):
+
+    contenido = f'{asunto}\n\n{mensaje}'
+    if not usuario.email:
+        return _registrar(usuario, TIPO_EMAIL, contenido, 'fallido', 'El usuario no tiene email', escalamiento, relevo)
     try:
         send_mail(
             subject= asunto,
@@ -58,8 +57,55 @@ def enviar_email(usuario, asunto, mensaje):
             recipient_list= [usuario.email],
             fail_silently= False,
         )
-        return True
+       
     except Exception as e:
         logger.error(f'error al enviar mail {e}')
-        return False
-        
+        return _registrar(usuario, TIPO_EMAIL, contenido, 'fallido', str(e), escalamiento, relevo)
+    return _registrar(usuario, TIPO_EMAIL, contenido, 'enviado', None, escalamiento, relevo)
+
+def _firebase_app():
+    ruta = settings.FIREBASE_CREDENTIALS_FILE
+    if not ruta:
+        return None
+    try:
+        import firebase_admin
+        from firebase_admin import credentials
+    except ImportError:
+        logger.error('Falta instalar firebase-admin (pip install firebase-admin)')
+        return None
+    try:
+        return firebase_admin.get_app()
+    except ValueError:
+        pass
+    try:
+        return firebase_admin.initialize_app(credentials.Certificate(str(ruta)))
+    except Exception as e:
+        logger.error(f'no se pudo iniciar Firebase: {e}')
+        return None
+
+
+def enviar_push(usuario, titulo, cuerpo, escalamiento=None, relevo=None, datos=None):
+    contenido = f'{titulo}\n\n{cuerpo}'
+    if not usuario.fcm_token:
+        return _registrar(usuario, TIPO_PUSH, contenido, 'fallido', 'El usuario no tiene token de la app', escalamiento, relevo)
+    if _firebase_app() is None:
+        return _registrar(usuario, TIPO_PUSH, contenido, 'fallido', 'Firebase no esta configurado', escalamiento, relevo)
+
+    from firebase_admin import messaging
+    mensaje = messaging.Message(
+        notification = messaging.Notification(title=titulo, body=cuerpo),
+        data = {k: str(v) for k, v in (datos or {}).items()},  # FCM solo acepta texto
+        token = usuario.fcm_token,
+        android = messaging.AndroidConfig(priority='high'),
+    )
+    try:
+        messaging.send(mensaje)
+    except (messaging.UnregisteredError, messaging.SenderIdMismatchError) as e:
+        # el token ya no sirve.... se va a borra
+        usuario.fcm_token = None
+        usuario.save(update_fields=['fcm_token'])
+        return _registrar(usuario, TIPO_PUSH, contenido, 'fallido', f'Token invalido, se elimino: {e}', escalamiento, relevo)
+    except Exception as e:
+        logger.error(f'error enviando push al usuario {usuario.email}: {e}')
+        return _registrar(usuario, TIPO_PUSH, contenido, 'fallido', str(e), escalamiento, relevo)
+    return _registrar(usuario, TIPO_PUSH, contenido, 'enviado', None, escalamiento, relevo)

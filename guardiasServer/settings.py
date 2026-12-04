@@ -36,6 +36,15 @@ TWILIO_AUTH_TOKEN = env('TWILIO_AUTH_TOKEN')
 TWILIO_WHATSAPP_FROM = env('TWILIO_WHATSAPP_FROM')
 EMAIL_HOST_PASSWORD = env('EMAIL_HOST_PASSWORD')
 DEFAULT_FROM_EMAIL = env('EMAIL_HOST_USER')
+EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+EMAIL_HOST = env('EMAIL_HOST', default='smtp.gmail.com')
+EMAIL_PORT = env.int('EMAIL_PORT', default=587)
+EMAIL_USE_TLS = env.bool('EMAIL_USE_TLS', default=True)
+EMAIL_HOST_USER = env('EMAIL_HOST_USER')
+EMAIL_TIMEOUT = 10  # segundos: un SMTP caido no debe colgar las peticiones
+DEFAULT_FROM_EMAIL = EMAIL_HOST_USER
+_firebase = env('FIREBASE_CREDENTIALS_FILE', default='')
+FIREBASE_CREDENTIALS_FILE = BASE_DIR / _firebase if _firebase else None
 
 # SECURITY WARNING: don't run with debug turned on in production!
 # DEBUG = True

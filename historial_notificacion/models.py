@@ -43,9 +43,9 @@ class Historial_notificacion(models.Model):
 
     def __str__(self):
         destino = (
-            f"Escalamiento {self.escalamiento.id_escalamiento}"
+            f"Escalamiento {self.escalamiento.pk}"
             if self.escalamiento else
-            f"Relevo {self.relevo.id_relevo}" if self.relevo else
+            f"Relevo {self.relevo.pk}" if self.relevo else
             "Sin destino"
         )
-        return f"Notificación {self.id_historial} - {self.estado} ({destino})"
+        return f"Notificación {self.pk} - {self.estado} ({destino})"
