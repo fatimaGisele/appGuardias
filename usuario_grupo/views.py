@@ -65,4 +65,4 @@ def mi_equipo(request):
                 'prioridad': m.prioridad,
             }for m in miembros_grupo]
         })
-        return Response(resultado)
+    return Response(resultado)

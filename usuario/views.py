@@ -6,7 +6,6 @@ from rest_framework import status, viewsets
 from .serializers import UserSerializer, CreateUserSerializer, ChangePasswordSerializer, UpdateUserSerializer
 from .models import Usuario
 from turno.models import Turno
-from turno.serializers import TurnoListSerializer
 from guardiasServer.permissions import EsJefe, es_jefe, es_lider
 import bcrypt
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -63,7 +62,7 @@ class UserView(viewsets.ModelViewSet):
         jefe = es_jefe(request.user)
         if not jefe and usuario.pk != request.user.pk:
             return Response({'error':' No tienes los permisos necesarios'}, status=status.HTTP_403_FORBIDDEN)
-        if usuario.rol.nombre.lower() == 'lider' and not es_lider(request.user) == usuario.pk != request.user.pk:
+        if usuario.rol.nombre.lower() == 'lider' and not es_lider(request.user) and usuario.pk != request.user.pk:
             return Response({'error':' No tienes los permisos necesarios'}, status=status.HTTP_403_FORBIDDEN)
         data = request.data
         if not jefe:
@@ -78,16 +77,13 @@ class UserView(viewsets.ModelViewSet):
     
     def destroy(self, request, pk=None):
         usuario = get_object_or_404(Usuario, pk=pk)
+        if usuario.pk == request.user.pk:
+            return Response({'error': 'No podes desactivar tu propio usuario'},
+                            status=status.HTTP_403_FORBIDDEN)
         usuario.activo = False
         usuario.save()
         return Response(status=status.HTTP_204_NO_CONTENT)
      
-    
-    def turnos_usuario(self, request, pk=None):
-        usuario = get_object_or_404(Usuario, pk=pk)       
-        turnos = Turno.objects.filter(usuario_idusuario=usuario)
-        serializer = TurnoListSerializer(turnos, many=True)
-        return Response(serializer.data)
 
     @action(detail=False, methods=['post'], url_path='fcm-token')
     def guardar_fcm_token(self, request):
