@@ -28,6 +28,8 @@ class Escalamiento(models.Model):
     mensaje_enviado = models.TextField(blank=True, null=True)
     fecha_escalamiento = models.DateTimeField(auto_now=True)
     fecha_respuesta  = models.DateTimeField(blank=True, null=True)
+    paso = models.IntegerField(default=0)
+    proximo_aviso = models.DateTimeField(blank=True, null=True)
     class Meta:
         db_table = 'escalamiento'
         managed = True

@@ -8,6 +8,7 @@ from guardiasServer.notificaciones.services import enviar_msj_usuario
 from datetime import timedelta
 import logging
 from guardiasServer.fechas import formato_fecha
+from escalamiento.services import procesar_escalamientos
 
 logger = logging.getLogger(__name__)
 PLAZO_TURNO_PERDIDO = timedelta(minutes=30)
@@ -86,6 +87,13 @@ def iniciar_scheduler():
         minutes=5,
         id='completar_turnos_finalizados',
         replace_existing=True
+    )
+    scheduler.add_job(
+        procesar_escalamientos,
+        trigger='interval',
+        minutes = 1,
+        id= 'procesar_escalamientos',
+        replace_existing= True
     )
     scheduler.start()
 

@@ -45,6 +45,7 @@ EMAIL_TIMEOUT = 10  # segundos: un SMTP caido no debe colgar las peticiones
 DEFAULT_FROM_EMAIL = EMAIL_HOST_USER
 _firebase = env('FIREBASE_CREDENTIALS_FILE', default='')
 FIREBASE_CREDENTIALS_FILE = BASE_DIR / _firebase if _firebase else None
+ESCALAMIENTO_PASO_MINUTOS = env.int('ESCALAMIENTO_PASO_MINUTOS', default=5)
 
 # SECURITY WARNING: don't run with debug turned on in production!
 # DEBUG = True
