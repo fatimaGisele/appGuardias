@@ -24,6 +24,15 @@ def _registrar(usuario, tipo, contenido, estado, error=None, escalamiento=None, 
 
     return estado == 'enviado'
 
+def numero_whatsapp(telefono): #whatsapp twilio...da formato internaciona al num celular
+    digitos = ''.join(c for c in str(telefono or '') if c.isdigit()).lstrip('0')
+    if len(digitos) == 12 and digitos[2:4] == '15':   #se saca el 15
+        digitos = digitos[:2] + digitos[4:]
+    if len(digitos) == 10:      #cod area + num sin codigo de pais
+        return '549' + digitos
+    if digitos.startswith('54') and not digitos.startswith('549') and len(digitos) == 12:
+        return '549' + digitos[2:]     # tiene el 54 pero le falta el 9
+    return digitos
 
 def enviar_whatsapp(usuario, mensaje, escalamiento=None, relevo=None):
     #se envia whatsapp via twilio
@@ -31,7 +40,7 @@ def enviar_whatsapp(usuario, mensaje, escalamiento=None, relevo=None):
         cliente = Client(settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN)
         cliente.messages.create(
             from_=settings.TWILIO_WHATSAPP_FROM,
-            to= f"whatsapp:+{usuario.telefono}",
+            to= f"whatsapp:+{numero_whatsapp(usuario.telefono)}",
             body=mensaje
         )
     except Exception as e:

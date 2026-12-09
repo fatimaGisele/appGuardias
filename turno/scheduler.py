@@ -4,7 +4,7 @@ from apscheduler.jobstores.base import JobLookupError
 from django.utils import timezone
 from turno.models import Turno
 from turno.services import notificar_turno_perdido
-from guardiasServer.notificaciones.services import enviar_msj_usuario
+from guardiasServer.notificaciones.services import enviar_msj_usuario, enviar_push
 from datetime import timedelta
 import logging
 from guardiasServer.fechas import formato_fecha
@@ -48,6 +48,11 @@ def notificar_inicio_turno(turno_id):
             f'Hora de inicio: {formato_fecha(turno.fecha_inicio)}\n'
             f'Por favor presentate a tiempo.'
         )
+        enviar_push(
+            turno.usuario_asignado, 'Tu turno está por comenzar',
+            f'{turno.nombre}: empieza a las {formato_fecha(turno.fecha_inicio)}. Hacé el check-in desde la app.',
+            datos={'tipo': 'inicio_turno', 'turno_id': turno.idturno},
+        )
         enviar_msj_usuario(turno.usuario_asignado, mensaje)
     except Turno.DoesNotExist:
         pass 
@@ -62,6 +67,11 @@ def notificar_recordatorio_turno(turno_id):
             f'*Tu turno comienza en 30 minutos*\n'
             f'Turno: {turno.nombre}\n'
             f'Hora de inicio: {formato_fecha(turno.fecha_inicio)}'
+        )
+        enviar_push(
+            turno.usuario_asignado, 'Tu turno comienza en 30 minutos',
+            f'El turno: {turno.nombre} empieza a las: {formato_fecha(turno.fecha_inicio)}',
+            datos={'tipo': 'recordatorio_turno', 'turno_id': turno.idturno},
         )
         enviar_msj_usuario(turno.usuario_asignado, mensaje=mensaje)
     except Turno.DoesNotExist:
