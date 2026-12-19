@@ -43,6 +43,8 @@ class Usuario(AbstractUser):
     observaciones_jornada = models.TextField(blank=True, null=True) 
     objects = UsuarioManager()
     fcm_token = models.CharField(max_length=255, blank=True, null=True)
+    debe_cambiar_password = models.BooleanField(default=False)
+
 
     USERNAME_FIELD = 'email'
     REQUIRED_FIELDS = ['nombre', 'apellido']

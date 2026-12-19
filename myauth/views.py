@@ -80,6 +80,7 @@ def login(request):
             "telefono": usuario.telefono,
             "rol": usuario.rol.nombre,
             "rol_id": usuario.rol.idrol,
+            "debe_cambiar_password": usuario.debe_cambiar_password,
             }
     }
    , status=status.HTTP_200_OK)
